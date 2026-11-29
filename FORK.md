@@ -24,6 +24,7 @@ All of it is additive. With `batch.enabled` left off, and without calling `queue
 - **Tracker restored at app launch** (iOS, `react-native/ios/WlabLaunchRestore.m`): when the app launches, the tracker comes back from its saved settings straight away, before any JavaScript runs. iOS can end a tracking app and launch it again in the background when the device moves. On 10 Nov 2026 that launch waited for sign-in and a server call, and a whole drive was missed.
 - **Cached fixes ignored** (iOS, `IosLocationSource`, `RegionDetector`): a fix more than 60 s old when it arrives is iOS's cached location. It no longer resumes tracking or gets uploaded. Before, a fix from hours earlier, 300 m away, did both.
 - **Heartbeat while still** (iOS, `RegionDetector`): with `heartbeatIntervalSeconds` set, the low-power watch checks in on a timer. Upstream's `IosBackgroundHeartbeat` background task is no longer used. It was never registered at launch, and iOS chooses when such tasks run.
+- **Why the app ended** (Android, `getExitReasons` in React Native): Android's own record of why the app's processes last ended, newest first. A Samsung ended a tracking app every 72 hours with nothing in the SDK log; this names the cause.
 - **Extras on single uploads** (`HttpUploader`): with batching off, `extras` go as plain form parameters, for example `alarm=sos&sosId=<id>`. A name the uploader already sends is skipped, so an extra can't replace `id`.
 
 Files changed from upstream: `git diff upstream/main...main --stat`.

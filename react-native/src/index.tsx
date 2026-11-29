@@ -207,6 +207,27 @@ export function getLogs(): Promise<LogEntry[]> {
   return TraccarClientSdk.getLogs();
 }
 
+/** Android's record of why one of the app's processes ended. */
+export interface ExitReason {
+  /** Epoch milliseconds at which the process ended. */
+  time: number;
+  /** Android's reason, for example `user_requested`, `low_memory` or `other`. */
+  reason: string;
+  /** The system's own note on the exit, where it gave one. */
+  description: string | null;
+  process: string;
+  importance: number;
+  status: number;
+}
+
+/**
+ * Resolves with why the app's processes last ended, newest first, as Android
+ * recorded it. Empty on iOS and before Android 11.
+ */
+export function getExitReasons(): Promise<ExitReason[]> {
+  return Platform.OS === 'android' ? TraccarClientSdk.getExitReasons() : Promise.resolve([]);
+}
+
 /** Clears all stored diagnostic entries. */
 export function clearLogs(): Promise<void> {
   return TraccarClientSdk.clearLogs();
