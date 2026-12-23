@@ -23,7 +23,12 @@ internal fun coreModule(): Module = module {
             network = get(),
             locationSource = get(),
             signalSources = get(),
-            processors = listOf(get<LocationFilter>(), get()),
+            // Only where the platform can go without motion reports (Android).
+            processors = listOfNotNull(
+                getOrNull<MotionReports>()?.let { StillFilter(get(), it) },
+                get<LocationFilter>(),
+                get(),
+            ),
             uploader = get(),
             buffer = get<Config>().buffer,
             scope = get(),

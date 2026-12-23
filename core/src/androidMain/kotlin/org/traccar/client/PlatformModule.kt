@@ -32,7 +32,8 @@ internal actual fun platformModule(): Module = module {
         }
     }
 
-    single { ActivityRecognitionDetector(get(), get(), get(), get()) }
+    single { ActivityRecognitionReceiver.reports }
+    single { ActivityRecognitionDetector(get(), get(), get(), get(), get()) }
     single { GeofenceDetector(get(), get(), get(), get(), get()) }
     single { WakeLockHolder(get(), get(), get()) }
     single { AlarmHeartbeatTrigger(get(), get(), get(), get()) }

@@ -25,6 +25,7 @@ All of it is additive. With `batch.enabled` left off, and without calling `queue
 - **Cached fixes ignored** (iOS, `IosLocationSource`, `RegionDetector`): a fix more than 60 s old when it arrives is iOS's cached location. It no longer resumes tracking or gets uploaded. Before, a fix from hours earlier, 300 m away, did both.
 - **Heartbeat while still** (iOS, `RegionDetector`): with `heartbeatIntervalSeconds` set, the low-power watch checks in on a timer. Upstream's `IosBackgroundHeartbeat` background task is no longer used. It was never registered at launch, and iOS chooses when such tasks run.
 - **Why the app ended** (Android, `getExitReasons` in React Native): Android's own record of why the app's processes last ended, newest first. A Samsung ended a tracking app every 72 hours with nothing in the SDK log; this names the cause.
+- **Still without motion reports** (Android, `StillFilter`): microG answers "success" to motion requests and sends none, so tracking never paused and a still phone sent every 5 s. Until a first motion report comes, stillness is judged from the fixes: location keeps running, and one position goes every `heartbeatIntervalSeconds` until the phone moves. It never pauses tracking, because nothing on such a phone would wake it.
 - **Extras on single uploads** (`HttpUploader`): with batching off, `extras` go as plain form parameters, for example `alarm=sos&sosId=<id>`. A name the uploader already sends is skipped, so an extra can't replace `id`.
 
 Files changed from upstream: `git diff upstream/main...main --stat`.

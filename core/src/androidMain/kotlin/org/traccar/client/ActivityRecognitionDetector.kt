@@ -14,12 +14,10 @@ import com.google.android.gms.location.ActivityTransition
 import com.google.android.gms.location.ActivityTransitionRequest
 import com.google.android.gms.location.ActivityTransitionResult
 import com.google.android.gms.location.DetectedActivity
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -30,9 +28,8 @@ class ActivityRecognitionDetector(
     context: Context,
     config: Config,
     private val state: StateFlow<State>,
+    incomingPositions: Flow<Position>,
 ) : SignalSource {
-
-    private val stopTimeoutSeconds = config.location.stopTimeoutSeconds
 
     private val appContext = context.applicationContext
     private val client = ActivityRecognition.getClient(appContext)
@@ -41,16 +38,21 @@ class ActivityRecognitionDetector(
 
     private var pendingIntent: PendingIntent? = null
     private var samplingPendingIntent: PendingIntent? = null
-    private var stopTimeoutJob: Job? = null
     private var lastActivityTime = 0L
+
+    private val stopTimeout = StopTimeout(
+        scope,
+        config.location,
+        incomingPositions,
+        onDoubted = { if (state.value.locationMode() == LocationMode.Active) startSampling() },
+    ) { signals.emit(Signal.StationaryEnter) }
 
     init {
         scope.launch {
             ActivityRecognitionReceiver.events.collect { handleResult(it) }
         }
         scope.observeState(state, State::locationMode, inactive = LocationMode.Off) { mode ->
-            stopTimeoutJob?.cancel()
-            stopTimeoutJob = null
+            stopTimeout.cancel()
             if (mode == LocationMode.Off) {
                 ensureUnregistered()
             } else {
@@ -104,8 +106,7 @@ class ActivityRecognitionDetector(
     }
 
     private fun ensureUnregistered() {
-        stopTimeoutJob?.cancel()
-        stopTimeoutJob = null
+        stopTimeout.cancel()
         stopSampling()
         pendingIntent?.let {
             client.removeActivityTransitionUpdates(it)
@@ -131,10 +132,12 @@ class ActivityRecognitionDetector(
         val result = ActivityTransitionResult.extractResult(intent) ?: return
         result.transitionEvents.forEach { event ->
             Log.log("Activity transition: ${activityName(event.activityType)} ${transitionName(event.transitionType)}")
-            if (event.activityType != DetectedActivity.STILL) return@forEach
+            val still = event.activityType == DetectedActivity.STILL
+            val enter = event.transitionType == ActivityTransition.ACTIVITY_TRANSITION_ENTER
+            // WLAB: starting to drive, ride, walk or run says as much as no longer being still. Stopping one says nothing.
+            if (!still && !enter) return@forEach
             lastActivityTime = maxOf(lastActivityTime, event.elapsedRealTimeNanos / 1_000_000)
-            if (event.transitionType == ActivityTransition.ACTIVITY_TRANSITION_ENTER) onStillEnter()
-            else onStillExit()
+            if (still && enter) onStillEnter() else onStillExit()
         }
     }
 
@@ -172,18 +175,12 @@ class ActivityRecognitionDetector(
     }
 
     private fun onStillEnter() {
-        if (!state.value.enabled || state.value.paused || stopTimeoutJob?.isActive == true) return
-        Log.log("Stop detection: arming ${stopTimeoutSeconds}s timeout")
-        stopTimeoutJob = scope.launch {
-            delay(stopTimeoutSeconds.seconds)
-            signals.emit(Signal.StationaryEnter)
-        }
+        if (!state.value.enabled || state.value.paused) return
+        stopTimeout.still()
     }
 
     private fun onStillExit() {
-        if (stopTimeoutJob?.isActive == true) Log.log("Stop detection: cancelled")
-        stopTimeoutJob?.cancel()
-        stopTimeoutJob = null
+        stopTimeout.cancel()
         scope.launch { signals.emit(Signal.StationaryExit) }
     }
 }
@@ -191,6 +188,7 @@ class ActivityRecognitionDetector(
 class ActivityRecognitionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Log.log("Activity recognition broadcast received")
+        if (ActivityRecognitionResult.hasResult(intent) || ActivityTransitionResult.hasResult(intent)) reports.heard = true
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
@@ -204,5 +202,6 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
 
     internal companion object {
         val events = MutableSharedFlow<Intent>(replay = 1, extraBufferCapacity = 8)
+        val reports = MotionReports()
     }
 }
